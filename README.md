@@ -32,12 +32,16 @@ keeps working exactly as before.
 | `anomaly.py` | AI supervisor: learns normal operation, raises alarms, explains the likely cause |
 | `app.py` | Web app (Streamlit) to inject faults and watch the AI react |
 | `evaluate.py` | Automatic check: false alarms and detection delay |
+| `charts.py` | Charts in one consistent style (validated colour palette) |
+| `theme.py` | Page styles and small HTML helpers (cards, status banner, diagram) |
+| `i18n.py`, `i18n_extra.py` | Interface texts in Russian and English |
+| `.streamlit/config.toml` | Light theme and Streamlit settings |
 
 ## Run
 
 ```
 pip install -r requirements.txt
-streamlit run app.py
+python -m streamlit run app.py
 ```
 
 Check the AI supervisor without the web app:

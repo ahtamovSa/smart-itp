@@ -232,3 +232,10 @@ All data here is simulated. Real deployment needs real sensor data from a substa
 """,
     },
 }
+
+
+# ---- additional texts (cards, chart labels, diagram) ----
+from i18n_extra import EXTRA  # noqa: E402
+
+for _lang, _extra in EXTRA.items():
+    TEXT[_lang].update(_extra)
