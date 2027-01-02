@@ -55,6 +55,8 @@ def style_axis(ax, title: str, integer: bool = False) -> None:
 
 
 def legend_row(fig, handles) -> None:
+    if not handles:
+        return
     fig.legend(handles=handles, labels=[h.get_label() for h in handles],
                loc="upper left", bbox_to_anchor=(0.0, 1.0), ncol=len(handles),
                frameon=False, fontsize=9, labelcolor=INK2,

@@ -4,12 +4,12 @@ To connect a new module, import its class and add it to REGISTRY.
 Modules that are only planned are listed in PLANNED (shown greyed out in the app).
 """
 from modules.heating import HeatingModule
+from modules.water import WaterModule
 
-REGISTRY = [HeatingModule]
+REGISTRY = [HeatingModule, WaterModule]
 
 # (key, icon, {lang: name}) - subsystems from the project plan that are not built yet
 PLANNED = [
-    ("water", "💧", {"ru": "Подача воды", "en": "Water supply"}),
     ("electricity", "⚡", {"ru": "Электроэнергия", "en": "Electricity"}),
     ("lighting", "💡", {"ru": "Освещение", "en": "Lighting"}),
     ("ventilation", "🌬️", {"ru": "Вентиляция", "en": "Ventilation"}),

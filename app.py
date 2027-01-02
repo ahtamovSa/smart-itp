@@ -81,7 +81,7 @@ HOURS = 72
 env = make_environment(HOURS, mean_temp, 4.0, drift, seed)          # shared by all modules
 results = {key: run_module(m, env, fault if key == fault_module else None, seed)
            for key, m in modules.items()}
-ctx = {"env": env, "seed": seed}
+ctx = {"env": env, "seed": seed, "results": results}
 
 # ------------------------------------------------------------------ header
 st.markdown(

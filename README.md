@@ -16,7 +16,7 @@ Sensors -> PLC with PI/PID control -> valves, pumps, ...   (reliable, certified 
 | Module | Status |
 |--------|--------|
 | Heating (individual heating substation, ITP) | done: simulation + AI supervisor |
-| Water supply | planned |
+| Water supply (booster pump station) | done: simulation + AI supervisor + night-flow balance |
 | Electricity | planned |
 | Lighting | planned |
 | Ventilation | planned |
@@ -38,6 +38,9 @@ modules/
   heating.py            heating module (features, failure modes, texts)
   heating_sim.py        physics of the heating substation
   heating_extras.py     extra tab of the heating module: manual vs automatic control
+  water.py              water supply module (features by time of day, failure modes, texts)
+  water_sim.py          physics of the pump station and daily water demand
+  water_extras.py       extra tab: daily volume and night flow
 ui/                     charts, page styles, interface texts (Russian / English)
 tests/test_core.py      automatic tests (includes a toy module to prove the core is generic)
 ```
@@ -89,6 +92,24 @@ all 144 injected faults detected with the correct cause.
 An Isolation Forest was tried first, but it missed faults hidden in a single signal,
 so it was replaced by the per-subsystem models.
 
+## Water supply module
+
+A booster pump feeds the building; residents draw water by a daily profile. The supervisor
+compares flow and pressure with what is normal **for this time of day** (shared environment),
+and pump power with what the pump should need for the current flow.
+
+| Fault | Signal | Median detection time |
+|-------|--------|-----------------------|
+| Network leak | flow above normal for the hour | 34-71 min (small leaks are found mostly at low-demand hours) |
+| Pipe burst | pressure drops sharply | 7-8 min |
+| Pump wear | more power for the same flow | 23-32 min |
+| Unstable pressure control | pressure oscillates | 10-16 min |
+
+Result of `python evaluate.py` on simulated data: no false alarms in 40 normal runs.
+Limits found: a leak of severity 0.7 (about 0.56 m3/h) was detected in 9 of 12 runs, and
+oscillations weaker than about 0.25 bar (severity below ~0.85) are not flagged.
+The "Water balance" tab shows daily volume and minimum night flow against a no-fault baseline.
+
 ## Limitations
 
 * All data is simulated. A real deployment needs real sensor data for training and calibration.
@@ -99,7 +120,7 @@ so it was replaced by the per-subsystem models.
 ## Roadmap
 
 1. Compare the AI with a plain threshold alarm (show where the threshold stays silent).
-2. Water module (consumption, night flow, leak detection), then electricity.
+2. Electricity module.
 3. Lighting and ventilation by occupancy (motion / CO2 sensors, no cameras).
 4. Fire safety as an early-warning layer.
 5. AI as an advisor: suggests a new setpoint from the weather forecast, the operator decides.

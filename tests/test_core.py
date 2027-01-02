@@ -93,12 +93,12 @@ class CoreTests(unittest.TestCase):
 class HeatingTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.module = load_modules()[0]
+        cls.module = [m for m in load_modules() if m.key == "heating"][0]
         cls.env = make_environment(72, 4, 4.0, 0.3, 7)
 
     def test_registry_and_planned_modules(self):
         self.assertIn("heating", [c.key for c in REGISTRY])
-        self.assertGreaterEqual(len(PLANNED), 5)
+        self.assertGreaterEqual(len(PLANNED), 4)
 
     def test_no_false_alarm_in_normal_run(self):
         self.assertEqual(len(run_module(self.module, self.env, None, 7).events), 0)
@@ -108,6 +108,40 @@ class HeatingTests(unittest.TestCase):
             r = run_module(self.module, self.env, Fault(kind, 30, 8, 1.0), 7)
             self.assertGreater(len(r.events), 0, kind)
             self.assertEqual(r.events["cause"].iloc[0], cause, kind)
+
+    def test_texts_exist_in_both_languages(self):
+        for code in self.module.causes:
+            for lang in ("ru", "en"):
+                self.assertTrue(self.module.cause_text(code, lang))
+        for kind in self.module.faults:
+            for lang in ("ru", "en"):
+                self.assertTrue(self.module.fault_label(kind, lang))
+
+
+class WaterTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.module = [m for m in load_modules() if m.key == "water"][0]
+        cls.env = make_environment(72, 4, 4.0, 0.3, 7)
+
+    def test_registered_and_not_planned(self):
+        self.assertIn("water", [c.key for c in REGISTRY])
+        self.assertNotIn("water", [p[0] for p in PLANNED])
+
+    def test_no_false_alarm_in_normal_run(self):
+        self.assertEqual(len(run_module(self.module, self.env, None, 7).events), 0)
+
+    def test_every_fault_is_detected_with_the_right_cause(self):
+        for kind, cause in self.module.expected_cause.items():
+            r = run_module(self.module, self.env, Fault(kind, 30, 8, 1.0), 7)
+            self.assertGreater(len(r.events), 0, kind)
+            self.assertEqual(r.events["cause"].iloc[0], cause, kind)
+
+    def test_demand_follows_the_daily_profile(self):
+        df = self.module.simulate(self.env, None, 7)
+        night = df[(df.hour >= 2) & (df.hour < 4)].flow.mean()
+        morning = df[(df.hour >= 7) & (df.hour < 8)].flow.mean()
+        self.assertGreater(morning, 5 * night)
 
     def test_texts_exist_in_both_languages(self):
         for code in self.module.causes:
