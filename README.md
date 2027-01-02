@@ -1,41 +1,49 @@
-# Smart ITP Monitor
+# Smart Building
 
-AI supervisor for an individual heating substation (ITP).
-Project for KIMEP AI Challenge 2026.
-
-## Problem
-
-In older heating substations the supply temperature is adjusted manually,
-often 1-2 days after the weather changes. In spring and autumn this causes
-**overheating** and wasted heat. Pressure problems (leaks, water hammer)
-are usually noticed only after a pipe has already failed.
-
-## Idea
-
-Keep the reliable classical automation (PLC, PI/PID control, valves, pumps)
-and add an **AI supervisor on top** that only watches and explains:
+A modular system that watches over the subsystems of a building. An AI supervisor
+learns what normal operation looks like, raises an alarm when something deviates and
+explains the likely cause. **The AI only watches: it never sends commands to equipment.**
+If it fails, the reliable automation (PLC, PI/PID control) keeps working as before.
 
 ```
-Sensors -> PLC with PI/PID control -> valve and pumps
+Sensors -> PLC with PI/PID control -> valves, pumps, ...   (reliable, certified automation)
    |
    +----> AI supervisor -> alarm + likely cause -> operator
 ```
 
-The AI never sends commands to the equipment. If it fails, the substation
-keeps working exactly as before.
+## Modules
 
-## What is in this repository
+| Module | Status |
+|--------|--------|
+| Heating (individual heating substation, ITP) | done: simulation + AI supervisor |
+| Water supply | planned |
+| Electricity | planned |
+| Lighting | planned |
+| Ventilation | planned |
+| Fire safety (early warning only, never control) | planned |
+| Emergency situations | the common **alarm center** collects alarms of all modules |
 
-| File | What it does |
-|------|--------------|
-| `simulation.py` | Simulator: building, radiators, mixing valve, PI controller, weather, sensor noise, fault injection |
-| `anomaly.py` | AI supervisor: learns normal operation, raises alarms, explains the likely cause |
-| `app.py` | Web app (Streamlit) to inject faults and watch the AI react |
-| `evaluate.py` | Automatic check: false alarms and detection delay |
-| `charts.py` | Charts in one consistent style (validated colour palette) |
-| `theme.py` | Page styles and small HTML helpers (cards, status banner, diagram) |
-| `i18n.py`, `i18n_extra.py` | Interface texts in Russian and English |
-| `.streamlit/config.toml` | Light theme and Streamlit settings |
+## Architecture
+
+```
+app.py                  web app (Streamlit): building overview, alarm center, one tab per module
+evaluate.py             checks every module: false alarms and detection delay
+core/
+  base.py               module interface (BuildingModule), Fault, Cause, Panel, Series
+  environment.py        shared environment: weather and time of day
+  detector.py           generic AI supervisor (learns "normal", raises alarms, names the cause)
+  center.py             alarm center: collects alarms of all modules
+modules/
+  __init__.py           registry of modules
+  heating.py            heating module (features, failure modes, texts)
+  heating_sim.py        physics of the heating substation
+  heating_extras.py     extra tab of the heating module: manual vs automatic control
+ui/                     charts, page styles, interface texts (Russian / English)
+tests/test_core.py      automatic tests (includes a toy module to prove the core is generic)
+```
+
+The core knows nothing about heating. Every module has the same interface, so the
+alarm center, the charts and the evaluation work with any module.
 
 ## Run
 
@@ -44,46 +52,55 @@ pip install -r requirements.txt
 python -m streamlit run app.py
 ```
 
-Check the AI supervisor without the web app:
+Checks:
 
 ```
-python evaluate.py --plot
+python -m unittest -v        # automatic tests
+python evaluate.py --plot    # false alarms and detection delay, saves demo.png
 ```
 
-## Faults the AI detects
+## How to add a module
 
-| Fault | Signal | Typical detection time |
-|-------|--------|------------------------|
-| Pipe leak | pressure falls steadily | 15-20 min |
-| Water hammer | pressure spikes | 10-25 min |
-| Return sensor stuck | constant reading, mismatch with expected return temperature | about 30 min |
-| Mixing valve stuck | supply temperature does not follow the setpoint | 1-2 h (the effect grows slowly) |
+1. Create `modules/<name>.py` with a class derived from `BuildingModule` (see `modules/heating.py`):
+   * `key`, `icon`, `name`, `faults`, `causes` - texts in Russian and English;
+   * `panels()` - which signals to draw (the chart is built automatically);
+   * `simulate(env, fault, seed)` - returns a DataFrame with `time_h`, the signals and `fault_active`;
+   * `train()` - learns normal behaviour with `GroupedDetector`.
+2. Add the class to `REGISTRY` in `modules/__init__.py` (and remove it from `PLANNED`).
+3. Run `python -m unittest -v` and `python evaluate.py`.
 
-Result of `evaluate.py` on simulated data: no false alarms in 40 normal runs,
+The module appears in the app by itself: a tab, a card on the building overview, a line in the alarm center.
+
+## Heating module
+
+The AI supervisor uses one statistical model of normal behaviour per subsystem
+(mean and covariance, Mahalanobis distance); thresholds are calibrated on separate
+normal runs; an alarm needs 6 unusual minutes out of 10.
+
+| Fault | Signal | Median detection time |
+|-------|--------|-----------------------|
+| Pipe leak | pressure falls steadily | 16-25 min |
+| Water hammer | pressure spikes | 11-22 min |
+| Return sensor stuck | constant reading, mismatch with expected return temperature | about 31 min |
+| Mixing valve stuck | supply temperature does not follow the setpoint | about 78 min (the effect grows slowly) |
+
+Result of `python evaluate.py` on simulated data: no false alarms in 40 normal runs,
 all 144 injected faults detected with the correct cause.
-
-## How the AI works
-
-1. Engineered features describe each subsystem (pressure level and trend,
-   pressure spikes, setpoint tracking error, behaviour of the return sensor).
-2. For each group of features a statistical model of normal behaviour is learned
-   (mean and covariance, Mahalanobis distance). A regression model learns the
-   expected return temperature from the supply temperature.
-3. Alarm thresholds are calibrated on separate normal runs.
-4. An alarm needs 6 unusual minutes out of 10, which filters sensor noise.
-5. Each model is tied to one failure mode, so every alarm has an explanation.
-
-An Isolation Forest was tried first, but it missed faults hidden in a single
-signal, so it was replaced by the per-subsystem models.
+An Isolation Forest was tried first, but it missed faults hidden in a single signal,
+so it was replaced by the per-subsystem models.
 
 ## Limitations
 
 * All data is simulated. A real deployment needs real sensor data for training and calibration.
+* The simulation and the detector were written by the same author, so the results must be confirmed on independent data.
 * The savings comparison (manual vs automatic) depends on assumed operator behaviour.
 * The AI is an observer. Fire safety and emergency systems must stay certified and independent.
 
 ## Roadmap
 
-1. AI as an advisor: suggests a new setpoint from the weather forecast, the operator decides.
-2. Limited control of the setpoint inside hard limits enforced by the PLC.
-3. More modules: water, electricity, ventilation and lighting ("Smart Building").
+1. Compare the AI with a plain threshold alarm (show where the threshold stays silent).
+2. Water module (consumption, night flow, leak detection), then electricity.
+3. Lighting and ventilation by occupancy (motion / CO2 sensors, no cameras).
+4. Fire safety as an early-warning layer.
+5. AI as an advisor: suggests a new setpoint from the weather forecast, the operator decides.
+6. Hardware prototype (ESP32 with real sensors) and alarms to Telegram.
